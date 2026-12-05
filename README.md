@@ -24,3 +24,18 @@ Required documents
 Placement registration steps
 Internship application link
 Contact details
+
+
+## How it works
+Paste an official college notice
+        ↓
+NoticeNudge prepares source sections
+        ↓
+Extracts actionable information
+        ↓
+Shows deadline, documents, eligibility, and next steps
+        ↓
+Links every important answer to source evidence
+        ↓
+Creates a checklist and calendar reminder
+
