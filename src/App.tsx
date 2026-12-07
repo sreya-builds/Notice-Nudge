@@ -1,10 +1,59 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import "./App.css";
+import {
+  downloadCalendarEvent,
+  extractCalendarDeadline,
+} from "./lib/calendar";
 import { ensureAnonymousUser } from "./lib/firebase";
+import {
+  analyzeNoticeLocally,
+  type NoticeAnalysis,
+  type SourceEvidence,
+} from "./lib/notice-analysis";
+import {
+  createSourceBlocks,
+  NOTICE_CATEGORIES,
+  type NoticeCategory,
+  type SourceBlock,
+} from "./lib/notice";
+
+const SAMPLE_SCHOLARSHIP_NOTICE = [
+  "MERIT SCHOLARSHIP NOTICE 2026",
+  "",
+  "Applications are invited from students who scored at least 70 percent in the previous semester examination.",
+  "",
+  "Students must submit the completed scholarship form, previous-semester marksheet, income certificate, and college ID card.",
+  "",
+  "The final date for submission is 15 December 2026, 5:00 PM. Late applications will not be accepted.",
+  "",
+  "For assistance, contact the Scholarship Cell in Room 204 between 10 AM and 4 PM on working days.",
+].join("\n\n");
+
+type SessionState = "loading" | "ready" | "error";
+
+function EvidenceQuote({ evidence }: { evidence: SourceEvidence }) {
+  return (
+    <div className="evidence-quote">
+      <p>Evidence: {evidence.sourceLabel}</p>
+      <blockquote>"{evidence.quote}"</blockquote>
+    </div>
+  );
+}
 
 export default function App() {
-  const [status, setStatus] = useState(
+  const [sessionState, setSessionState] = useState<SessionState>("loading");
+  const [sessionMessage, setSessionMessage] = useState(
     "Creating your private NoticeNudge session...",
   );
+
+  const [title, setTitle] = useState("");
+  const [category, setCategory] =
+    useState<NoticeCategory>("scholarship");
+  const [noticeText, setNoticeText] = useState("");
+  const [formError, setFormError] = useState("");
+  const [sourceBlocks, setSourceBlocks] = useState<SourceBlock[]>([]);
+  const [analysis, setAnalysis] = useState<NoticeAnalysis | null>(null);
+  const [completedTaskIds, setCompletedTaskIds] = useState<string[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -15,8 +64,9 @@ export default function App() {
           return;
         }
 
-        setStatus(
-          `Private student session ready. Your saved notices stay private on this device.`,
+        setSessionState("ready");
+        setSessionMessage(
+          "Private student session ready. Your saved notices stay private on this device.",
         );
       })
       .catch((error: unknown) => {
@@ -29,7 +79,8 @@ export default function App() {
             ? error.message
             : "Unknown Firebase connection error.";
 
-        setStatus(`Firebase connection issue: ${message}`);
+        setSessionState("error");
+        setSessionMessage(`Firebase connection issue: ${message}`);
       });
 
     return () => {
@@ -37,11 +88,447 @@ export default function App() {
     };
   }, []);
 
+  function resetPreparedNotice() {
+    setSourceBlocks([]);
+    setAnalysis(null);
+    setCompletedTaskIds([]);
+    setFormError("");
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const cleanedText = noticeText.trim();
+
+    if (cleanedText.length < 40) {
+      setFormError(
+        "Please paste a longer notice before preparing your action plan.",
+      );
+      setSourceBlocks([]);
+      setAnalysis(null);
+      return;
+    }
+
+    const blocks = createSourceBlocks(cleanedText);
+
+    if (blocks.length === 0) {
+      setFormError(
+        "We could not prepare this notice. Please check the pasted text.",
+      );
+      setAnalysis(null);
+      return;
+    }
+
+    setFormError("");
+    setSourceBlocks(blocks);
+    setCompletedTaskIds([]);
+
+    setAnalysis(
+      analyzeNoticeLocally({
+        title,
+        category,
+        sourceBlocks: blocks,
+      }),
+    );
+  }
+
+  function loadSampleNotice() {
+    setTitle("Merit Scholarship Notice 2026");
+    setCategory("scholarship");
+    setNoticeText(SAMPLE_SCHOLARSHIP_NOTICE);
+    resetPreparedNotice();
+  }
+
+  function clearNotice() {
+    setTitle("");
+    setCategory("scholarship");
+    setNoticeText("");
+    resetPreparedNotice();
+  }
+
+  function toggleTask(taskId: string) {
+    setCompletedTaskIds((current) =>
+      current.includes(taskId)
+        ? current.filter((id) => id !== taskId)
+        : [...current, taskId],
+    );
+  }
+
+  const selectedCategory = NOTICE_CATEGORIES.find(
+    (item) => item.value === category,
+  );
+
+  const calendarDeadline = analysis?.deadline
+    ? extractCalendarDeadline(analysis.deadline.text)
+    : null;
+
+  function downloadDeadlineReminder() {
+    if (!analysis || !analysis.deadline || !calendarDeadline) {
+      return;
+    }
+
+    downloadCalendarEvent({
+      title: `NoticeNudge deadline: ${analysis.title}`,
+      description:
+        `Original notice evidence: ${analysis.deadline.evidence.quote}\n\n` +
+        "Verify this deadline with the official notice or college office.",
+      deadline: calendarDeadline,
+    });
+  }
+
   return (
-    <main>
-      <h1>NoticeNudge</h1>
-      <p>Turn college notices into clear action plans.</p>
-      <p>{status}</p>
-    </main>
+    <div className="app-shell">
+      <header className="top-bar">
+        <div className="brand-block">
+          <p className="eyebrow">STUDENT NOTICE-TO-ACTION TOOL</p>
+          <h1>
+            Notice<span>Nudge</span>
+          </h1>
+        </div>
+
+        <p
+          className={`session-badge session-${sessionState}`}
+          aria-live="polite"
+        >
+          {sessionMessage}
+        </p>
+      </header>
+
+      <main className="page-content">
+        <section className="hero-card">
+          <p className="eyebrow">START WITH ONE NOTICE</p>
+          <h2>Turn a confusing college notice into a clear next step.</h2>
+          <p>
+            Paste a scholarship or placement notice. NoticeNudge will prepare
+            source sections and create a source-backed action preview.
+          </p>
+        </section>
+
+        <section className="notice-workspace">
+          <form className="notice-form" onSubmit={handleSubmit}>
+            <div className="form-heading">
+              <div>
+                <p className="eyebrow">NOTICE INPUT</p>
+                <h2>Paste an official notice</h2>
+              </div>
+
+              <button
+                className="sample-button"
+                type="button"
+                onClick={loadSampleNotice}
+              >
+                Try a safe sample
+              </button>
+            </div>
+
+            <label htmlFor="notice-title">
+              Notice title <span>(optional)</span>
+            </label>
+
+            <input
+              id="notice-title"
+              type="text"
+              value={title}
+              placeholder="Example: Merit Scholarship Notice 2026"
+              onChange={(event) => {
+                setTitle(event.target.value);
+                resetPreparedNotice();
+              }}
+            />
+
+            <fieldset>
+              <legend>What kind of notice is this?</legend>
+
+              <div className="category-grid">
+                {NOTICE_CATEGORIES.map((item) => (
+                  <button
+                    className={
+                      category === item.value
+                        ? "category-option category-selected"
+                        : "category-option"
+                    }
+                    type="button"
+                    key={item.value}
+                    aria-pressed={category === item.value}
+                    onClick={() => {
+                      setCategory(item.value);
+                      resetPreparedNotice();
+                    }}
+                  >
+                    <strong>{item.label}</strong>
+                    <span>{item.description}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="textarea-heading">
+              <label htmlFor="notice-text">Official notice text</label>
+              <span>{noticeText.length.toLocaleString()} / 12,000</span>
+            </div>
+
+            <textarea
+              id="notice-text"
+              value={noticeText}
+              maxLength={12000}
+              rows={14}
+              placeholder="Paste the full official notice here. Keep paragraph breaks if possible, because they help us show source evidence later."
+              onChange={(event) => {
+                setNoticeText(event.target.value);
+                resetPreparedNotice();
+              }}
+            />
+
+            <div className="privacy-note">
+              <strong>Privacy reminder:</strong> Do not paste Aadhaar numbers,
+              bank details, passwords, OTPs, personal marksheets, or another
+              student's private information.
+            </div>
+
+            {formError && (
+              <p className="form-error" role="alert">
+                {formError}
+              </p>
+            )}
+
+            <div className="form-actions">
+              <button className="primary-button" type="submit">
+                Create my action plan
+              </button>
+
+              <button
+                className="text-button"
+                type="button"
+                onClick={clearNotice}
+                disabled={!title && !noticeText}
+              >
+                Clear notice
+              </button>
+            </div>
+          </form>
+
+          <aside className="how-it-works">
+            <p className="eyebrow">HOW IT WORKS</p>
+            <ol>
+              <li>Paste an official college notice.</li>
+              <li>NoticeNudge preserves numbered source sections.</li>
+              <li>Important guidance includes source evidence.</li>
+            </ol>
+
+            <div className="trust-box">
+              <strong>Our trust rule</strong>
+              <p>
+                NoticeNudge should never show an important deadline or document
+                requirement without evidence from the original notice.
+              </p>
+            </div>
+          </aside>
+        </section>
+
+        {analysis && (
+          <section className="action-plan">
+            <div className="analysis-heading">
+              <div>
+                <p className="eyebrow">ACTION PLAN PREVIEW</p>
+                <h2>{analysis.title}</h2>
+                <p>
+                  Category: <strong>{selectedCategory?.label}</strong>
+                </p>
+              </div>
+
+              <span className="source-count">
+                {sourceBlocks.length} source sections
+              </span>
+            </div>
+
+            <p className="analysis-summary">{analysis.summary}</p>
+
+            <div className="analysis-grid">
+              <article className="analysis-card deadline-card">
+                <p className="card-label">IMPORTANT DEADLINE</p>
+
+                {analysis.deadline ? (
+                  <>
+                    <h3>{analysis.deadline.text}</h3>
+
+                    {analysis.deadline.needsVerification && (
+                      <p className="needs-verification">
+                        Date format needs manual verification.
+                      </p>
+                    )}
+
+                    <EvidenceQuote evidence={analysis.deadline.evidence} />
+
+                    {calendarDeadline ? (
+                      <div className="calendar-action">
+                        <button
+                          className="calendar-button"
+                          type="button"
+                          onClick={downloadDeadlineReminder}
+                        >
+                          Download calendar reminder
+                        </button>
+
+                        <p>
+                          This creates an .ics file for Google Calendar,
+                          Outlook, or Apple Calendar.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="calendar-note">
+                        Calendar download is available when NoticeNudge
+                        recognizes a clear date format.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="missing-result">
+                    No clear deadline was found. Check the original notice or
+                    contact the college office.
+                  </p>
+                )}
+              </article>
+
+              <article className="analysis-card">
+                <p className="card-label">POTENTIAL ELIGIBILITY</p>
+
+                {analysis.eligibility.length > 0 ? (
+                  <div className="fact-list">
+                    {analysis.eligibility.map((fact) => (
+                      <div
+                        className="fact-item"
+                        key={`${fact.evidence.sourceId}-${fact.text}`}
+                      >
+                        <p>{fact.text}</p>
+                        <EvidenceQuote evidence={fact.evidence} />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="missing-result">
+                    No clear eligibility statement was found.
+                  </p>
+                )}
+              </article>
+
+              <article className="analysis-card">
+                <p className="card-label">DOCUMENTS MENTIONED</p>
+
+                {analysis.documents.length > 0 ? (
+                  <ul className="document-list">
+                    {analysis.documents.map((document) => (
+                      <li
+                        key={`${document.text}-${document.evidence.sourceId}`}
+                      >
+                        <strong>{document.text}</strong>
+
+                        {document.needsVerification && (
+                          <span> Verify this requirement in the notice.</span>
+                        )}
+
+                        <EvidenceQuote evidence={document.evidence} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="missing-result">
+                    No clear document requirement was found.
+                  </p>
+                )}
+              </article>
+
+              <article className="analysis-card">
+                <p className="card-label">HELP OR CONTACT</p>
+
+                {analysis.contact ? (
+                  <>
+                    <p className="contact-result">{analysis.contact.text}</p>
+                    <EvidenceQuote evidence={analysis.contact.evidence} />
+                  </>
+                ) : (
+                  <p className="missing-result">
+                    No contact information was found.
+                  </p>
+                )}
+              </article>
+            </div>
+
+            <section className="checklist-card">
+              <div>
+                <p className="card-label">YOUR CHECKLIST</p>
+                <h3>Take these next steps</h3>
+              </div>
+
+              <div className="checklist">
+                {analysis.tasks.map((task) => {
+                  const isComplete = completedTaskIds.includes(task.id);
+
+                  return (
+                    <label
+                      className={
+                        isComplete
+                          ? "checklist-item task-complete"
+                          : "checklist-item"
+                      }
+                      key={task.id}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isComplete}
+                        onChange={() => toggleTask(task.id)}
+                      />
+                      <span>{task.text}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="warning-card">
+              <p className="card-label">PLEASE VERIFY</p>
+              <ul>
+                {analysis.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            </section>
+          </section>
+        )}
+
+        {sourceBlocks.length > 0 && (
+          <section className="prepared-notice">
+            <div className="prepared-heading">
+              <div>
+                <p className="eyebrow">SOURCE SECTIONS</p>
+                <h2>Original notice evidence</h2>
+              </div>
+
+              <span className="source-count">
+                {sourceBlocks.length} sections
+              </span>
+            </div>
+
+            <p className="prepared-description">
+              NoticeNudge keeps these source sections visible so students can
+              verify important results themselves.
+            </p>
+
+            <div className="source-list">
+              {sourceBlocks.map((block) => (
+                <article className="source-card" key={block.id}>
+                  <p>{block.label}</p>
+                  <blockquote>{block.text}</blockquote>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      <footer className="site-footer">
+        NoticeNudge provides guidance only. Verify important details with the
+        official notice and your college office.
+      </footer>
+    </div>
   );
 }
