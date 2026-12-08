@@ -162,6 +162,18 @@ export default function App() {
     ? extractCalendarDeadline(analysis.deadline.text)
     : null;
 
+    const totalTaskCount = analysis?.tasks.length ?? 0;
+
+const completedTaskCount = analysis
+  ? analysis.tasks.filter((task) => completedTaskIds.includes(task.id))
+      .length
+  : 0;
+
+const checklistProgress =
+  totalTaskCount === 0
+    ? 0
+    : Math.round((completedTaskCount / totalTaskCount) * 100);
+
   function downloadDeadlineReminder() {
     if (!analysis || !analysis.deadline || !calendarDeadline) {
       return;
@@ -452,14 +464,37 @@ export default function App() {
                 )}
               </article>
             </div>
+             <section className="checklist-card">
+  <div className="checklist-heading">
+    <div>
+      <p className="card-label">YOUR CHECKLIST</p>
+      <h3>Take these next steps</h3>
+    </div>
 
-            <section className="checklist-card">
-              <div>
-                <p className="card-label">YOUR CHECKLIST</p>
-                <h3>Take these next steps</h3>
-              </div>
+    <div className="progress-copy">
+      <strong>
+        {completedTaskCount} of {totalTaskCount} completed
+      </strong>
+      <span>{checklistProgress}%</span>
+    </div>
+  </div>
 
-              <div className="checklist">
+  <div
+    className="progress-track"
+    role="progressbar"
+    aria-label="Checklist progress"
+    aria-valuemin={0}
+    aria-valuemax={totalTaskCount}
+    aria-valuenow={completedTaskCount}
+  >
+    <div
+      className="progress-fill"
+      style={{ width: `${checklistProgress}%` }}
+    />
+  </div>
+
+  <div className="checklist">
+            
                 {analysis.tasks.map((task) => {
                   const isComplete = completedTaskIds.includes(task.id);
 

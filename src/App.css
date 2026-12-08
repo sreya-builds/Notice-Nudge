@@ -917,3 +917,66 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.checklist-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 15px;
+}
+
+.progress-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 116px;
+  padding: 8px 10px;
+  border: 1px solid #b9ddcc;
+  border-radius: 12px;
+  background: #edf8f2;
+  color: #28614e;
+  text-align: right;
+}
+
+.progress-copy strong {
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
+.progress-copy span {
+  color: #1e755c;
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.progress-track {
+  width: 100%;
+  height: 11px;
+  margin-bottom: 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #dcebe3;
+  box-shadow: inset 0 1px 2px rgba(31, 96, 77, 0.12);
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2b7460, #67b98d);
+  box-shadow: 0 2px 7px rgba(43, 116, 96, 0.24);
+  transition: width 360ms ease;
+}
+
+@media (max-width: 560px) {
+  .checklist-heading {
+    flex-direction: column;
+  }
+
+  .progress-copy {
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    text-align: left;
+  }
+}
