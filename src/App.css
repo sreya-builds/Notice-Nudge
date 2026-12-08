@@ -980,3 +980,91 @@
     text-align: left;
   }
 }
+
+.save-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  margin-top: 15px;
+  padding: 20px;
+  border: 1px solid #c1dbce;
+  border-radius: 17px;
+  background:
+    radial-gradient(
+      circle at 96% 10%,
+      rgba(103, 185, 141, 0.18),
+      transparent 25%
+    ),
+    #f4fbf7;
+}
+
+.save-card h3 {
+  margin: 0 0 7px;
+  color: #1f405c;
+  font-family: "DM Serif Display", Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 400;
+}
+
+.save-card p:not(.card-label):not(.save-message) {
+  max-width: 600px;
+  margin: 0;
+  color: #526d62;
+  line-height: 1.55;
+}
+
+.save-button {
+  flex: 0 0 auto;
+  min-height: 47px;
+  padding: 12px 16px;
+  border: 1px solid #246c57;
+  border-radius: 12px;
+  background: #2b7460;
+  color: #ffffff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  box-shadow: 0 9px 18px rgba(43, 116, 96, 0.18);
+}
+
+.save-button:hover:not(:disabled) {
+  background: #1f604d;
+}
+
+.save-message {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.save-message-saving {
+  background: #fff3d8;
+  color: #78531c;
+}
+
+.save-message-saved {
+  background: #e0f3e8;
+  color: #28614e;
+}
+
+.save-message-error {
+  background: #fff0ed;
+  color: #9b3322;
+}
+
+@media (max-width: 680px) {
+  .save-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .save-button {
+    width: 100%;
+  }
+}

@@ -16,6 +16,10 @@ import {
   type NoticeCategory,
   type SourceBlock,
 } from "./lib/notice";
+import {
+  saveNotice,
+  updateSavedNoticeChecklist,
+} from "./lib/notice-storage";
 
 const SAMPLE_SCHOLARSHIP_NOTICE = [
   "MERIT SCHOLARSHIP NOTICE 2026",
@@ -30,6 +34,7 @@ const SAMPLE_SCHOLARSHIP_NOTICE = [
 ].join("\n\n");
 
 type SessionState = "loading" | "ready" | "error";
+type SaveState = "idle" | "saving" | "saved" | "error";
 
 function EvidenceQuote({ evidence }: { evidence: SourceEvidence }) {
   return (
@@ -55,15 +60,21 @@ export default function App() {
   const [analysis, setAnalysis] = useState<NoticeAnalysis | null>(null);
   const [completedTaskIds, setCompletedTaskIds] = useState<string[]>([]);
 
+  const [userId, setUserId] = useState("");
+  const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [saveMessage, setSaveMessage] = useState("");
+
   useEffect(() => {
     let isMounted = true;
 
     ensureAnonymousUser()
-      .then(() => {
+      .then((user) => {
         if (!isMounted) {
           return;
         }
 
+        setUserId(user.uid);
         setSessionState("ready");
         setSessionMessage(
           "Private student session ready. Your saved notices stay private on this device.",
@@ -92,6 +103,9 @@ export default function App() {
     setSourceBlocks([]);
     setAnalysis(null);
     setCompletedTaskIds([]);
+    setSavedNoticeId(null);
+    setSaveState("idle");
+    setSaveMessage("");
     setFormError("");
   }
 
@@ -122,6 +136,9 @@ export default function App() {
     setFormError("");
     setSourceBlocks(blocks);
     setCompletedTaskIds([]);
+    setSavedNoticeId(null);
+    setSaveState("idle");
+    setSaveMessage("");
 
     setAnalysis(
       analyzeNoticeLocally({
@@ -147,11 +164,23 @@ export default function App() {
   }
 
   function toggleTask(taskId: string) {
-    setCompletedTaskIds((current) =>
-      current.includes(taskId)
-        ? current.filter((id) => id !== taskId)
-        : [...current, taskId],
-    );
+    const nextCompletedTaskIds = completedTaskIds.includes(taskId)
+      ? completedTaskIds.filter((id) => id !== taskId)
+      : [...completedTaskIds, taskId];
+
+    setCompletedTaskIds(nextCompletedTaskIds);
+
+    if (savedNoticeId) {
+      updateSavedNoticeChecklist(
+        savedNoticeId,
+        nextCompletedTaskIds,
+      ).catch(() => {
+        setSaveState("error");
+        setSaveMessage(
+          "Your checklist changed locally, but we could not update the saved plan. Please try saving again later.",
+        );
+      });
+    }
   }
 
   const selectedCategory = NOTICE_CATEGORIES.find(
@@ -162,17 +191,17 @@ export default function App() {
     ? extractCalendarDeadline(analysis.deadline.text)
     : null;
 
-    const totalTaskCount = analysis?.tasks.length ?? 0;
+  const totalTaskCount = analysis?.tasks.length ?? 0;
 
-const completedTaskCount = analysis
-  ? analysis.tasks.filter((task) => completedTaskIds.includes(task.id))
-      .length
-  : 0;
+  const completedTaskCount = analysis
+    ? analysis.tasks.filter((task) => completedTaskIds.includes(task.id))
+        .length
+    : 0;
 
-const checklistProgress =
-  totalTaskCount === 0
-    ? 0
-    : Math.round((completedTaskCount / totalTaskCount) * 100);
+  const checklistProgress =
+    totalTaskCount === 0
+      ? 0
+      : Math.round((completedTaskCount / totalTaskCount) * 100);
 
   function downloadDeadlineReminder() {
     if (!analysis || !analysis.deadline || !calendarDeadline) {
@@ -186,6 +215,48 @@ const checklistProgress =
         "Verify this deadline with the official notice or college office.",
       deadline: calendarDeadline,
     });
+  }
+
+  async function handleSaveActionPlan() {
+    if (!analysis || !userId) {
+      setSaveState("error");
+      setSaveMessage(
+        "Your private Firebase session is still loading. Please wait a moment and try again.",
+      );
+      return;
+    }
+
+    if (savedNoticeId) {
+      setSaveState("saved");
+      setSaveMessage(
+        "This action plan is already saved. Checklist changes save automatically.",
+      );
+      return;
+    }
+
+    setSaveState("saving");
+    setSaveMessage("Saving your private action plan...");
+
+    try {
+      const noticeId = await saveNotice({
+        uid: userId,
+        title: analysis.title,
+        category,
+        analysis,
+        completedTaskIds,
+      });
+
+      setSavedNoticeId(noticeId);
+      setSaveState("saved");
+      setSaveMessage(
+        "Action plan saved privately. Your checklist changes will now save automatically.",
+      );
+    } catch {
+      setSaveState("error");
+      setSaveMessage(
+        "We could not save this action plan. Please check your internet connection and try again.",
+      );
+    }
   }
 
   return (
@@ -464,37 +535,37 @@ const checklistProgress =
                 )}
               </article>
             </div>
-             <section className="checklist-card">
-  <div className="checklist-heading">
-    <div>
-      <p className="card-label">YOUR CHECKLIST</p>
-      <h3>Take these next steps</h3>
-    </div>
 
-    <div className="progress-copy">
-      <strong>
-        {completedTaskCount} of {totalTaskCount} completed
-      </strong>
-      <span>{checklistProgress}%</span>
-    </div>
-  </div>
+            <section className="checklist-card">
+              <div className="checklist-heading">
+                <div>
+                  <p className="card-label">YOUR CHECKLIST</p>
+                  <h3>Take these next steps</h3>
+                </div>
 
-  <div
-    className="progress-track"
-    role="progressbar"
-    aria-label="Checklist progress"
-    aria-valuemin={0}
-    aria-valuemax={totalTaskCount}
-    aria-valuenow={completedTaskCount}
-  >
-    <div
-      className="progress-fill"
-      style={{ width: `${checklistProgress}%` }}
-    />
-  </div>
+                <div className="progress-copy">
+                  <strong>
+                    {completedTaskCount} of {totalTaskCount} completed
+                  </strong>
+                  <span>{checklistProgress}%</span>
+                </div>
+              </div>
 
-  <div className="checklist">
-            
+              <div
+                className="progress-track"
+                role="progressbar"
+                aria-label="Checklist progress"
+                aria-valuemin={0}
+                aria-valuemax={totalTaskCount}
+                aria-valuenow={completedTaskCount}
+              >
+                <div
+                  className="progress-fill"
+                  style={{ width: `${checklistProgress}%` }}
+                />
+              </div>
+
+              <div className="checklist">
                 {analysis.tasks.map((task) => {
                   const isComplete = completedTaskIds.includes(task.id);
 
@@ -517,6 +588,44 @@ const checklistProgress =
                   );
                 })}
               </div>
+            </section>
+
+            <section className="save-card">
+              <div>
+                <p className="card-label">PRIVATE SAVE</p>
+                <h3>Keep this action plan for later</h3>
+                <p>
+                  NoticeNudge saves the action plan and checklist privately to
+                  this browser session. It does not save the full raw notice
+                  text by default.
+                </p>
+              </div>
+
+              <button
+                className="save-button"
+                type="button"
+                onClick={handleSaveActionPlan}
+                disabled={
+                  !userId ||
+                  saveState === "saving" ||
+                  savedNoticeId !== null
+                }
+              >
+                {saveState === "saving"
+                  ? "Saving action plan..."
+                  : savedNoticeId
+                    ? "Action plan saved"
+                    : "Save action plan privately"}
+              </button>
+
+              {saveMessage && (
+                <p
+                  className={`save-message save-message-${saveState}`}
+                  role={saveState === "error" ? "alert" : "status"}
+                >
+                  {saveMessage}
+                </p>
+              )}
             </section>
 
             <section className="warning-card">
