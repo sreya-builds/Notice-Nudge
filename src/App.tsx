@@ -23,6 +23,11 @@ import {
   updateSavedNoticeChecklist,
   type SavedNotice,
 } from "./lib/notice-storage";
+import {
+  isSpeechSupported,
+  speakActionPlan,
+  stopSpeaking,
+} from "./lib/speech";
 
 const SAMPLE_SCHOLARSHIP_NOTICE = [
   "MERIT SCHOLARSHIP NOTICE 2026",
@@ -71,6 +76,9 @@ export default function App() {
 const [showSavedNotices, setShowSavedNotices] = useState(false);
 const [isLoadingSavedNotices, setIsLoadingSavedNotices] = useState(false);
 const [savedNoticesError, setSavedNoticesError] = useState("");
+const [speechSupported] = useState(() => isSpeechSupported());
+const [isSpeaking, setIsSpeaking] = useState(false);
+const [speechMessage, setSpeechMessage] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -105,6 +113,12 @@ const [savedNoticesError, setSavedNoticesError] = useState("");
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+  return () => {
+    stopSpeaking();
+  };
+}, []);
 
   function resetPreparedNotice() {
     setSourceBlocks([]);
@@ -340,6 +354,48 @@ async function handleDeleteSavedNotice(notice: SavedNotice) {
   }
 }
 
+function handleReadActionPlan() {
+  if (!analysis) {
+    return;
+  }
+
+  if (!speechSupported) {
+    setSpeechMessage(
+      "Read-aloud is not supported in this browser. Try the latest version of Chrome or Edge.",
+    );
+    return;
+  }
+
+  setIsSpeaking(true);
+  setSpeechMessage("Reading your action plan aloud...");
+
+  try {
+    speakActionPlan({
+      analysis,
+      onEnd: () => {
+        setIsSpeaking(false);
+        setSpeechMessage("Read-aloud finished.");
+      },
+      onError: () => {
+        setIsSpeaking(false);
+        setSpeechMessage(
+          "Read-aloud could not start. Please check your browser sound settings and try again.",
+        );
+      },
+    });
+  } catch {
+    setIsSpeaking(false);
+    setSpeechMessage(
+      "Read-aloud could not start. Please try again in Chrome or Edge.",
+    );
+  }
+}
+
+function handleStopReading() {
+  stopSpeaking();
+  setIsSpeaking(false);
+  setSpeechMessage("Read-aloud stopped.");
+}
 function formatSavedDate(notice: SavedNotice): string {
   if (!notice.createdAt) {
     return "Saved just now";
@@ -828,6 +884,43 @@ function formatSavedDate(notice: SavedNotice): string {
                 ))}
               </ul>
             </section>
+            <section className="listen-card">
+  <div>
+    <p className="card-label">READ ALOUD</p>
+    <h3>Listen to your action plan</h3>
+    <p>
+      NoticeNudge reads this action plan using your browser. No voice recording
+      or audio is uploaded or stored.
+    </p>
+  </div>
+
+  <div className="listen-actions">
+    <button
+      className="listen-button"
+      type="button"
+      onClick={handleReadActionPlan}
+      disabled={!speechSupported || isSpeaking}
+    >
+      {isSpeaking ? "Reading action plan..." : "Listen to action plan"}
+    </button>
+
+    {isSpeaking && (
+      <button
+        className="stop-reading-button"
+        type="button"
+        onClick={handleStopReading}
+      >
+        Stop reading
+      </button>
+    )}
+  </div>
+
+  {speechMessage && (
+    <p className="speech-message" aria-live="polite">
+      {speechMessage}
+    </p>
+  )}
+</section>
           </section>
         )}
 
