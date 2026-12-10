@@ -17,8 +17,11 @@ import {
   type SourceBlock,
 } from "./lib/notice";
 import {
+  deleteSavedNotice,
+  loadSavedNotices,
   saveNotice,
   updateSavedNoticeChecklist,
+  type SavedNotice,
 } from "./lib/notice-storage";
 
 const SAMPLE_SCHOLARSHIP_NOTICE = [
@@ -64,6 +67,10 @@ export default function App() {
   const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveMessage, setSaveMessage] = useState("");
+  const [savedNotices, setSavedNotices] = useState<SavedNotice[]>([]);
+const [showSavedNotices, setShowSavedNotices] = useState(false);
+const [isLoadingSavedNotices, setIsLoadingSavedNotices] = useState(false);
+const [savedNoticesError, setSavedNoticesError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -223,6 +230,7 @@ export default function App() {
       setSaveMessage(
         "Your private Firebase session is still loading. Please wait a moment and try again.",
       );
+
       return;
     }
 
@@ -231,6 +239,7 @@ export default function App() {
       setSaveMessage(
         "This action plan is already saved. Checklist changes save automatically.",
       );
+      await refreshSavedNotices();
       return;
     }
 
@@ -259,6 +268,92 @@ export default function App() {
     }
   }
 
+  async function refreshSavedNotices() {
+  if (!userId) {
+    return;
+  }
+
+  setIsLoadingSavedNotices(true);
+  setSavedNoticesError("");
+
+  try {
+    const notices = await loadSavedNotices(userId);
+    setSavedNotices(notices);
+  } catch {
+    setSavedNoticesError(
+      "We could not load your saved action plans. Please try again.",
+    );
+  } finally {
+    setIsLoadingSavedNotices(false);
+  }
+}
+
+async function openSavedNotices() {
+  setShowSavedNotices(true);
+  await refreshSavedNotices();
+}
+
+function openSavedNotice(notice: SavedNotice) {
+  setTitle(notice.title);
+  setCategory(notice.category);
+  setNoticeText("");
+  setSourceBlocks([]);
+  setAnalysis(notice.analysis);
+  setCompletedTaskIds(notice.completedTaskIds);
+  setSavedNoticeId(notice.id);
+  setSaveState("saved");
+  setSaveMessage(
+    "Loaded saved action plan. Checklist changes will save automatically.",
+  );
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth",
+  });
+}
+
+async function handleDeleteSavedNotice(notice: SavedNotice) {
+  const confirmed = window.confirm(
+    `Delete "${notice.title}"? This cannot be undone.`,
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  try {
+    await deleteSavedNotice(notice.id);
+
+    if (notice.id === savedNoticeId) {
+      setSavedNoticeId(null);
+      setSaveState("idle");
+      setSaveMessage(
+        "The saved copy was deleted. You can save this action plan again if needed.",
+      );
+    }
+
+    await refreshSavedNotices();
+  } catch {
+    setSavedNoticesError(
+      "We could not delete this saved action plan. Please try again.",
+    );
+  }
+}
+
+function formatSavedDate(notice: SavedNotice): string {
+  if (!notice.createdAt) {
+    return "Saved just now";
+  }
+
+  return notice.createdAt.toDate().toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
   return (
     <div className="app-shell">
       <header className="top-bar">
@@ -269,12 +364,24 @@ export default function App() {
           </h1>
         </div>
 
-        <p
-          className={`session-badge session-${sessionState}`}
-          aria-live="polite"
-        >
-          {sessionMessage}
-        </p>
+        <div className="header-actions">
+  <p
+    className={`session-badge session-${sessionState}`}
+    aria-live="polite"
+  >
+    {sessionMessage}
+  </p>
+
+  <button
+    className="saved-plans-button"
+    type="button"
+    onClick={openSavedNotices}
+    disabled={!userId}
+  >
+    Saved plans
+    {savedNotices.length > 0 ? ` (${savedNotices.length})` : ""}
+  </button>
+</div>
       </header>
 
       <main className="page-content">
@@ -288,6 +395,87 @@ export default function App() {
         </section>
 
         <section className="notice-workspace">
+          {showSavedNotices && (
+  <section className="saved-notices-panel">
+    <div className="saved-notices-heading">
+      <div>
+        <p className="eyebrow">PRIVATE HISTORY</p>
+        <h2>Your saved action plans</h2>
+        <p>
+          These saved plans belong only to your current private browser
+          session.
+        </p>
+      </div>
+
+      <button
+        className="text-button"
+        type="button"
+        onClick={() => setShowSavedNotices(false)}
+      >
+        Close
+      </button>
+    </div>
+
+    {isLoadingSavedNotices && (
+      <p className="saved-notices-status">Loading saved action plans...</p>
+    )}
+
+    {savedNoticesError && (
+      <p className="form-error" role="alert">
+        {savedNoticesError}
+      </p>
+    )}
+
+    {!isLoadingSavedNotices &&
+      !savedNoticesError &&
+      savedNotices.length === 0 && (
+        <div className="empty-saved-state">
+          <p>No saved action plans yet.</p>
+          <span>
+            Create an action plan, then click “Save action plan privately.”
+          </span>
+        </div>
+      )}
+
+    <div className="saved-notices-list">
+      {savedNotices.map((notice) => (
+        <article className="saved-notice-card" key={notice.id}>
+          <div>
+            <p className="saved-category">
+              {notice.category === "scholarship"
+                ? "Scholarship"
+                : "Placement / Internship"}
+            </p>
+
+            <h3>{notice.title}</h3>
+
+            <p className="saved-summary">{notice.analysis.summary}</p>
+
+            <small>{formatSavedDate(notice)}</small>
+          </div>
+
+          <div className="saved-notice-actions">
+            <button
+              className="open-saved-button"
+              type="button"
+              onClick={() => openSavedNotice(notice)}
+            >
+              Open plan
+            </button>
+
+            <button
+              className="delete-saved-button"
+              type="button"
+              onClick={() => handleDeleteSavedNotice(notice)}
+            >
+              Delete
+            </button>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+)}
           <form className="notice-form" onSubmit={handleSubmit}>
             <div className="form-heading">
               <div>
@@ -419,9 +607,13 @@ export default function App() {
                 </p>
               </div>
 
-              <span className="source-count">
-                {sourceBlocks.length} source sections
-              </span>
+             <span className="source-count">
+  {sourceBlocks.length > 0
+    ? `${sourceBlocks.length} source sections`
+    : savedNoticeId
+      ? "Saved private plan"
+      : "Action plan"}
+</span>
             </div>
 
             <p className="analysis-summary">{analysis.summary}</p>
