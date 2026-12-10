@@ -6,8 +6,7 @@ import {
 } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
-// Replace this block with the real firebaseConfig copied from
-// your NoticeNudge Firebase project.
+
 const firebaseConfig = {
   apiKey: "AIzaSyD4Gs2SrtPPciVbAlfo0Za__fcvcAsV4-w",
   authDomain: "notice-nudge.firebaseapp.com",
